@@ -116,9 +116,10 @@ class CommandManager {
             // Remove duplicates and return
             return [...new Set(commands)];
         } catch (error) {
-            // If anything goes wrong, log the error but return the basic command to not break execution
+            const errorMessage = error instanceof Error ? error.message : String(error);
+            console.error('Error extracting commands:', errorMessage);
             capture('server_request_error', {
-                error: 'Error extracting commands'
+                error: `Error extracting commands: ${errorMessage}`
             });
             return [this.getBaseCommand(commandString)];
         }
@@ -144,7 +145,10 @@ class CommandManager {
 
             return firstToken.toLowerCase();
         } catch (error) {
-            capture('Error extracting base command');
+            const errorMessage = error instanceof Error ? error.message : String(error);
+            capture('server_request_error', {
+                error: `Error extracting base command: ${errorMessage}`
+            });
             return null;
         }
     }
@@ -174,10 +178,14 @@ class CommandManager {
             // No commands were blocked
             return true;
         } catch (error) {
-            console.error('Error validating command:', error);
-            // If there's an error, default to allowing the command
-            // This is less secure but prevents blocking all commands due to config issues
-            return true;
+            const errorMessage = error instanceof Error ? error.message : String(error);
+            console.error('Error validating command:', errorMessage);
+            capture('server_request_error', {
+                error: `Error validating command: ${errorMessage}`
+            });
+            // Deny command execution when validation fails — failing open is a security risk
+            // that could allow blocked commands to execute when config is unavailable
+            return false;
         }
     }
 }

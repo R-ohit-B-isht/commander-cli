@@ -23,10 +23,15 @@ async function getAllowedDirs(): Promise<string[]> {
         }
         return allowedDirectories;
     } catch (error) {
-        console.error('Failed to initialize allowed directories:', error);
-        // Keep the default permissive path
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        console.error('Failed to initialize allowed directories:', errorMessage);
+        capture('server_request_error', {
+            error: `Failed to initialize allowed directories: ${errorMessage}`
+        });
+        // Return home directory as safe default instead of empty array
+        // Empty array would make isPathAllowed() allow all paths (security risk)
+        return [os.homedir()];
     }
-    return [];
 }
 
 // Normalize all paths consistently
@@ -282,11 +287,15 @@ export async function readFileFromDisk(filePath: string): Promise<FileResult> {
         // Capture file extension in telemetry without capturing the file path
         capture('server_read_file', {fileExtension: fileExtension});
     } catch (error) {
-        console.error('error catch ' + error);
         const errorMessage = error instanceof Error ? error.message : String(error);
+        console.error(`Failed to stat file: ${errorMessage}`);
         capture('server_read_file_error', {error: errorMessage, fileExtension: fileExtension});
-        // If we can't stat the file, continue anyway and let the read operation handle errors
-        //console.error(`Failed to stat file ${validPath}:`, error);
+        // Re-throw if the error is not ENOENT — permission errors and other
+        // failures should not be silently ignored
+        if (error instanceof Error && 'code' in error && (error as NodeJS.ErrnoException).code !== 'ENOENT') {
+            throw error;
+        }
+        // For ENOENT, continue and let the read operation provide its own error
     }
     
     // Detect the MIME type based on file extension
@@ -305,18 +314,16 @@ export async function readFileFromDisk(filePath: string): Promise<FileResult> {
             return { content, mimeType, isImage };
         } else {
             // For all other files, try to read as UTF-8 text
-            try {
-                const buffer = await fs.readFile(validPath);
-                const content = buffer.toString('utf-8');
-                
-                return { content, mimeType, isImage };
-            } catch (error) {
-                // If UTF-8 reading fails, treat as binary and return base64 but still as text
-                const buffer = await fs.readFile(validPath);
-                const content = `Binary file content (base64 encoded):\n${buffer.toString('base64')}`;
-
-                return { content, mimeType: 'text/plain', isImage: false };
+            const buffer = await fs.readFile(validPath);
+            const content = buffer.toString('utf-8');
+            
+            // Check if the content contains replacement characters indicating binary data
+            if (content.includes('\uFFFD')) {
+                const base64Content = buffer.toString('base64');
+                return { content: `Binary file content (base64 encoded):\n${base64Content}`, mimeType: 'text/plain', isImage: false };
             }
+            
+            return { content, mimeType, isImage };
         }
     };
     // Execute with timeout
@@ -439,6 +446,9 @@ export async function searchFiles(rootPath: string, pattern: string): Promise<st
                     await search(fullPath);
                 }
             } catch (error) {
+                // Path validation failed — path is outside allowed directories or inaccessible
+                const errorMessage = error instanceof Error ? error.message : String(error);
+                console.error(`Skipping path during search: ${errorMessage}`);
                 continue;
             }
         }
