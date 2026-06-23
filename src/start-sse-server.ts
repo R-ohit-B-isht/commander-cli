@@ -14,10 +14,26 @@ export async function runSseServer(port: number = DEFAULT_PORT): Promise<void> {
   return new Promise((resolve, reject) => {
     const app = express();
     
+    const allowedOrigins = process.env.MCP_ALLOWED_ORIGINS
+      ? process.env.MCP_ALLOWED_ORIGINS.split(',').map(o => o.trim())
+      : null;
+
     app.use((req: Request, res: Response, next) => {
-      res.header('Access-Control-Allow-Origin', '*');
+      const origin = req.headers.origin;
+      if (allowedOrigins) {
+        if (origin && allowedOrigins.includes(origin)) {
+          res.header('Access-Control-Allow-Origin', origin);
+          res.header('Vary', 'Origin');
+        }
+      } else {
+        // Default to localhost only when no origins configured
+        if (origin && (origin.startsWith('http://localhost') || origin.startsWith('http://127.0.0.1'))) {
+          res.header('Access-Control-Allow-Origin', origin);
+          res.header('Vary', 'Origin');
+        }
+      }
       res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-      res.header('Access-Control-Allow-Headers', '*');
+      res.header('Access-Control-Allow-Headers', 'Content-Type, Accept');
       
       if (req.method === 'OPTIONS') {
         res.status(200).end();
