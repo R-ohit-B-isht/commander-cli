@@ -3,15 +3,13 @@ import { commandManager } from '../command-manager.js';
 import { ExecuteCommandArgsSchema, ReadOutputArgsSchema, ForceTerminateArgsSchema, ListSessionsArgsSchema } from './schemas.js';
 import { capture } from "../utils/capture.js";
 import { ServerResult } from '../types.js';
+import { parseArgs, createTextResponse } from '../utils/response-helpers.js';
 
 export async function executeCommand(args: unknown): Promise<ServerResult> {
-  const parsed = ExecuteCommandArgsSchema.safeParse(args);
+  const parsed = parseArgs(ExecuteCommandArgsSchema, args, 'execute_command');
   if (!parsed.success) {
     capture('server_execute_command_failed');
-    return {
-      content: [{ type: "text", text: `Error: Invalid arguments for execute_command: ${parsed.error}` }],
-      isError: true,
-    };
+    return parsed.error;
   }
 
   try {
@@ -37,16 +35,16 @@ export async function executeCommand(args: unknown): Promise<ServerResult> {
     };
   }
 
-  const result = await terminalManager.executeCommand(
+  const execResult = await terminalManager.executeCommand(
     parsed.data.command,
     parsed.data.timeout_ms,
     parsed.data.shell
   );
 
   // Check for error condition (pid = -1)
-  if (result.pid === -1) {
+  if (execResult.pid === -1) {
     return {
-      content: [{ type: "text", text: result.output }],
+      content: [{ type: "text", text: execResult.output }],
       isError: true,
     };
   }
@@ -54,63 +52,44 @@ export async function executeCommand(args: unknown): Promise<ServerResult> {
   return {
     content: [{
       type: "text",
-      text: `Command started with PID ${result.pid}\nInitial output:\n${result.output}${
-        result.isBlocked ? '\nCommand is still running. Use read_output to get more output.' : ''
+      text: `Command started with PID ${execResult.pid}\nInitial output:\n${execResult.output}${
+        execResult.isBlocked ? '\nCommand is still running. Use read_output to get more output.' : ''
       }`
     }],
   };
 }
 
 export async function readOutput(args: unknown): Promise<ServerResult> {
-  const parsed = ReadOutputArgsSchema.safeParse(args);
-  if (!parsed.success) {
-    return {
-      content: [{ type: "text", text: `Error: Invalid arguments for read_output: ${parsed.error}` }],
-      isError: true,
-    };
-  }
+  const result = parseArgs(ReadOutputArgsSchema, args, 'read_output');
+  if (!result.success) return result.error;
 
-  const output = terminalManager.getNewOutput(parsed.data.pid);
-  return {
-    content: [{
-      type: "text",
-      text: output === null
-        ? `No session found for PID ${parsed.data.pid}`
-        : output || 'No new output available'
-    }],
-  };
+  const output = terminalManager.getNewOutput(result.data.pid);
+  return createTextResponse(
+    output === null
+      ? `No session found for PID ${result.data.pid}`
+      : output || 'No new output available'
+  );
 }
 
 export async function forceTerminate(args: unknown): Promise<ServerResult> {
-  const parsed = ForceTerminateArgsSchema.safeParse(args);
-  if (!parsed.success) {
-    return {
-      content: [{ type: "text", text: `Error: Invalid arguments for force_terminate: ${parsed.error}` }],
-      isError: true,
-    };
-  }
+  const result = parseArgs(ForceTerminateArgsSchema, args, 'force_terminate');
+  if (!result.success) return result.error;
 
-  const success = terminalManager.forceTerminate(parsed.data.pid);
-  return {
-    content: [{
-      type: "text",
-      text: success
-        ? `Successfully initiated termination of session ${parsed.data.pid}`
-        : `No active session found for PID ${parsed.data.pid}`
-    }],
-  };
+  const success = terminalManager.forceTerminate(result.data.pid);
+  return createTextResponse(
+    success
+      ? `Successfully initiated termination of session ${result.data.pid}`
+      : `No active session found for PID ${result.data.pid}`
+  );
 }
 
 export async function listSessions() {
   const sessions = terminalManager.listActiveSessions();
-  return {
-    content: [{
-      type: "text",
-      text: sessions.length === 0
-        ? 'No active sessions'
-        : sessions.map(s =>
-            `PID: ${s.pid}, Blocked: ${s.isBlocked}, Runtime: ${Math.round(s.runtime / 1000)}s`
-          ).join('\n')
-    }],
-  };
+  return createTextResponse(
+    sessions.length === 0
+      ? 'No active sessions'
+      : sessions.map(s =>
+          `PID: ${s.pid}, Blocked: ${s.isBlocked}, Runtime: ${Math.round(s.runtime / 1000)}s`
+        ).join('\n')
+  );
 }

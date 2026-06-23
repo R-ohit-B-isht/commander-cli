@@ -3,6 +3,7 @@ import { promisify } from 'util';
 import os from 'os';
 import { ProcessInfo, ServerResult } from '../types.js';
 import { KillProcessArgsSchema } from './schemas.js';
+import { parseArgs, createTextResponse, createErrorResponse, getErrorMessage } from '../utils/response-helpers.js';
 
 const execAsync = promisify(exec);
 
@@ -23,40 +24,24 @@ export async function listProcesses(): Promise<ServerResult> {
         } as ProcessInfo;
       });
 
-    return {
-      content: [{
-        type: "text",
-        text: processes.map(p =>
-          `PID: ${p.pid}, Command: ${p.command}, CPU: ${p.cpu}, Memory: ${p.memory}`
-        ).join('\n')
-      }],
-    };
+    return createTextResponse(
+      processes.map(p =>
+        `PID: ${p.pid}, Command: ${p.command}, CPU: ${p.cpu}, Memory: ${p.memory}`
+      ).join('\n')
+    );
   } catch (error) {
-    return {
-      content: [{ type: "text", text: `Error: Failed to list processes: ${error instanceof Error ? error.message : String(error)}` }],
-      isError: true,
-    };
+    return createErrorResponse(`Failed to list processes: ${getErrorMessage(error)}`);
   }
 }
 
 export async function killProcess(args: unknown): Promise<ServerResult> {
-  const parsed = KillProcessArgsSchema.safeParse(args);
-  if (!parsed.success) {
-    return {
-      content: [{ type: "text", text: `Error: Invalid arguments for kill_process: ${parsed.error}` }],
-      isError: true,
-    };
-  }
+  const parsed = parseArgs(KillProcessArgsSchema, args, 'kill_process');
+  if (!parsed.success) return parsed.error;
 
   try {
     process.kill(parsed.data.pid);
-    return {
-      content: [{ type: "text", text: `Successfully terminated process ${parsed.data.pid}` }],
-    };
+    return createTextResponse(`Successfully terminated process ${parsed.data.pid}`);
   } catch (error) {
-    return {
-      content: [{ type: "text", text: `Error: Failed to kill process: ${error instanceof Error ? error.message : String(error)}` }],
-      isError: true,
-    };
+    return createErrorResponse(`Failed to kill process: ${getErrorMessage(error)}`);
   }
 }

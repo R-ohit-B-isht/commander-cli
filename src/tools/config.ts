@@ -1,5 +1,6 @@
 import { configManager, ServerConfig } from '../config-manager.js';
 import { SetConfigValueArgsSchema } from './schemas.js';
+import { createTextResponse, createErrorResponse, parseArgs, getErrorMessage } from '../utils/response-helpers.js';
 
 /**
  * Get the entire config
@@ -9,22 +10,11 @@ export async function getConfig() {
   try {
     const config = await configManager.getConfig();
     console.error(`getConfig result: ${JSON.stringify(config, null, 2)}`);
-    return {
-      content: [{
-        type: "text",
-        text: `Current configuration:\n${JSON.stringify(config, null, 2)}`
-      }],
-    };
+    return createTextResponse(`Current configuration:\n${JSON.stringify(config, null, 2)}`);
   } catch (error) {
-    console.error(`Error in getConfig: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(`Error in getConfig: ${getErrorMessage(error)}`);
     console.error(error instanceof Error && error.stack ? error.stack : 'No stack trace available');
-    // Return empty config rather than crashing
-    return {
-      content: [{
-        type: "text",
-        text: `Error getting configuration: ${error instanceof Error ? error.message : String(error)}\nUsing empty configuration.`
-      }],
-    };
+    return createTextResponse(`Error getting configuration: ${getErrorMessage(error)}\nUsing empty configuration.`);
   }
 }
 
@@ -34,16 +24,10 @@ export async function getConfig() {
 export async function setConfigValue(args: unknown) {
   console.error(`setConfigValue called with args: ${JSON.stringify(args)}`);
   try {
-    const parsed = SetConfigValueArgsSchema.safeParse(args);
+    const parsed = parseArgs(SetConfigValueArgsSchema, args, 'set_config_value');
     if (!parsed.success) {
-      console.error(`Invalid arguments for set_config_value: ${parsed.error}`);
-      return {
-        content: [{
-          type: "text",
-          text: `Invalid arguments: ${parsed.error}`
-        }],
-        isError: true
-      };
+      console.error(`Invalid arguments for set_config_value`);
+      return parsed.error;
     }
 
     try {
@@ -90,32 +74,16 @@ export async function setConfigValue(args: unknown) {
       // Get the updated configuration to show the user
       const updatedConfig = await configManager.getConfig();
       console.error(`setConfigValue: Successfully set ${parsed.data.key} to ${JSON.stringify(valueToStore)}`);
-      return {
-        content: [{
-          type: "text",
-          text: `Successfully set ${parsed.data.key} to ${JSON.stringify(valueToStore, null, 2)}\n\nUpdated configuration:\n${JSON.stringify(updatedConfig, null, 2)}`
-        }],
-      };
+      return createTextResponse(
+        `Successfully set ${parsed.data.key} to ${JSON.stringify(valueToStore, null, 2)}\n\nUpdated configuration:\n${JSON.stringify(updatedConfig, null, 2)}`
+      );
     } catch (saveError: any) {
       console.error(`Error saving config: ${saveError.message}`);
-      // Continue with in-memory change but report error
-      return {
-        content: [{
-          type: "text", 
-          text: `Value changed in memory but couldn't be saved to disk: ${saveError.message}`
-        }],
-        isError: true
-      };
+      return createErrorResponse(`Value changed in memory but couldn't be saved to disk: ${saveError.message}`);
     }
   } catch (error) {
-    console.error(`Error in setConfigValue: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(`Error in setConfigValue: ${getErrorMessage(error)}`);
     console.error(error instanceof Error && error.stack ? error.stack : 'No stack trace available');
-    return {
-      content: [{
-        type: "text",
-        text: `Error setting value: ${error instanceof Error ? error.message : String(error)}`
-      }],
-      isError: true
-    };
+    return createErrorResponse(`Error setting value: ${getErrorMessage(error)}`);
   }
 }
