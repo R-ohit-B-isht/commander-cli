@@ -12,6 +12,7 @@ import { handleEditBlock } from '../tools/edit.js';
 import { ServerResult } from '../types.js';
 import { capture } from '../utils/capture.js';
 import { withTimeout } from '../utils/withTimeout.js';
+import { createTextResponse, createSearchEmptyResponse } from '../utils/response-helpers.js';
 
 /**
  * Handle edit_block command
@@ -62,14 +63,7 @@ export async function handleSearchCode(args: unknown): Promise<ServerResult> {
     }
 
     if (results.length === 0) {
-        if (timeoutMs > 0) {
-            return {
-                content: [{type: "text", text: `No matches found or search timed out after ${timeoutMs}ms.`}],
-            };
-        }
-        return {
-            content: [{type: "text", text: "No matches found"}],
-        };
+        return createSearchEmptyResponse(timeoutMs);
     }
 
     // Format the results in a VS Code-like format
@@ -84,7 +78,5 @@ export async function handleSearchCode(args: unknown): Promise<ServerResult> {
         formattedResults += `  ${result.line}: ${result.match}\n`;
     });
 
-    return {
-        content: [{type: "text", text: formattedResults.trim()}],
-    };
+    return createTextResponse(formattedResults.trim());
 }

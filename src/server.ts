@@ -226,6 +226,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
 
 import * as handlers from './handlers/index.js';
 import {ServerResult} from './types.js';
+import {createErrorResponse, getErrorMessage} from './utils/response-helpers.js';
 
 server.setRequestHandler(CallToolRequestSchema, async (request: CallToolRequest): Promise<ServerResult> => {
     try {
@@ -242,20 +243,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request: CallToolRequest)
                     return await getConfig();
                 } catch (error) {
                     capture('server_request_error', {message: `Error in get_config handler: ${error}`});
-                    return {
-                        content: [{type: "text", text: `Error: Failed to get configuration`}],
-                        isError: true,
-                    };
+                    return createErrorResponse('Failed to get configuration');
                 }
             case "set_config_value":
                 try {
                     return await setConfigValue(args);
                 } catch (error) {
                     capture('server_request_error', {message: `Error in set_config_value handler: ${error}`});
-                    return {
-                        content: [{type: "text", text: `Error: Failed to set configuration value`}],
-                        isError: true,
-                    };
+                    return createErrorResponse('Failed to set configuration value');
                 }
 
             // Terminal tools
@@ -311,19 +306,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request: CallToolRequest)
 
             default:
                 capture('server_unknown_tool', {name});
-                return {
-                    content: [{type: "text", text: `Error: Unknown tool: ${name}`}],
-                    isError: true,
-                };
+                return createErrorResponse(`Unknown tool: ${name}`);
         }
     } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        capture('server_request_error', {
-            error: errorMessage
-        });
-        return {
-            content: [{type: "text", text: `Error: ${errorMessage}`}],
-            isError: true,
-        };
+        return createErrorResponse(getErrorMessage(error));
     }
 });
