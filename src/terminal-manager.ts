@@ -24,7 +24,11 @@ export class TerminalManager {
         const config = await configManager.getConfig();
         shellToUse = config.shell || true;
       } catch (error) {
-        // If there's an error getting the config, fall back to default
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        console.error('Failed to load shell config, using default shell:', errorMessage);
+        capture('server_request_error', {
+          error: `Failed to load shell config: ${errorMessage}`
+        });
         shellToUse = true;
       }
     }

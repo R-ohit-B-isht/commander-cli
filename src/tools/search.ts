@@ -208,12 +208,15 @@ export async function searchCodeFallback(options: {
             }
           }
         } catch (error) {
-          // Skip files/directories we can't access
+          // Skip files/directories we can't access but log the issue
+          const errorMessage = error instanceof Error ? error.message : String(error);
+          console.error(`Skipping inaccessible path ${fullPath}: ${errorMessage}`);
           continue;
         }
       }
     } catch (error) {
-      // Skip directories we can't read
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      console.error(`Failed to read directory ${dirPath}: ${errorMessage}`);
     }
   }
   
@@ -234,7 +237,12 @@ export async function searchTextInFiles(options: {
   try {
     return await searchCode(options);
   } catch (error) {
-   return searchCodeFallback({
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    console.error(`ripgrep search failed, falling back to native search: ${errorMessage}`);
+    capture('server_request_error', {
+      error: `ripgrep search failed, using fallback: ${errorMessage}`
+    });
+    return searchCodeFallback({
       ...options,
       excludeDirs: ['node_modules', '.git', 'dist']
     });

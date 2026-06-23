@@ -23,6 +23,7 @@ export function withTimeout<T>(
         const timeoutId = setTimeout(() => {
             if (!isCompleted) {
                 isCompleted = true;
+                console.error(`[withTimeout] ${operationName} timed out after ${timeoutMs / 1000} seconds`);
                 if (defaultValue !== null) {
                     resolve(defaultValue);
                 } else {
@@ -47,6 +48,8 @@ export function withTimeout<T>(
                     isCompleted = true;
                     clearTimeout(timeoutId);
                     if (defaultValue !== null) {
+                        const errorMessage = error instanceof Error ? error.message : String(error);
+                        console.error(`[withTimeout] ${operationName} failed, using default value: ${errorMessage}`);
                         resolve(defaultValue);
                     } else {
                         // Pass the original error unchanged - sanitization for telemetry happens in capture
